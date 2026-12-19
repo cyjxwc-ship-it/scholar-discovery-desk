@@ -206,7 +206,7 @@ export async function verifyScopus(item, key) {
 
   let resp;
   try {
-    resp = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+    resp = await fetch(url, { method: 'GET', headers, redirect:'error', signal: controller.signal });
   } catch (e) {
     clearTimeout(timer);
     classifyHttpError(null, e, controller.signal);
@@ -230,7 +230,7 @@ export async function verifyScopus(item, key) {
     throw new Error('Scopus 返回数据中未找到作者记录');
   }
 
-  const matched = nodes.map(extractFromAuthorNode).find((f) => {
+  const matches = nodes.map(extractFromAuthorNode).filter((f) => {
     if (expectField === 'scopusId') {
       const apiScopus = normalizeScopusId(f.scopusId);
       return apiScopus != null && apiScopus === expectValue;
@@ -240,6 +240,8 @@ export async function verifyScopus(item, key) {
     return apiOrcid != null && apiOrcid === expectValue;
   });
 
+  if(matches.length>1)throw Error('同一标识命中多个档案，请人工复核');
+  const matched=matches[0];
   if (!matched) {
     throw new Error('身份不一致：Scopus 返回的作者标识与输入不匹配');
   }
