@@ -155,12 +155,12 @@ export async function europe(query) {
 
   // Europe PMC query：标题或摘要中含搜索词，并限定近 5 年。
   // 注意：Europe PMC 字段搜索不支持引号包裹短语，直接用 TITLE:词 / ABSTRACT:词。
-  const fullQuery = `((TITLE:${q} OR ABSTRACT:${q}) AND ${buildYearRange()})`;
+  const fullQuery = `((TITLE:"${q}" OR ABSTRACT:"${q}") AND ${buildYearRange()})`;
   const params = new URLSearchParams({
     query: fullQuery,
     resultType: 'core',
     format: 'json',
-    pageSize: '32', // 拉够候选，前端再截 80 人
+    pageSize: '16',
   });
   const url = EUROPE_PMC_ENDPOINT + '?' + params.toString();
 
@@ -296,4 +296,7 @@ export async function europe(query) {
   }
   return out;
 }
+
+
+
 
