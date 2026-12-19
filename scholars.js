@@ -1,4 +1,4 @@
-﻿// scholars.js — 浏览器原生 ES 模块，实时学术作者检索（主题论文驱动）
+// scholars.js — 浏览器原生 ES 模块，实时学术作者检索（主题论文驱动）
 // 数据源：OpenAlex（主，提供 h_index）+ Crossref（兜底论文）
 // 核心策略：默认按"主题"搜论文（不按人名搜作者）→ 取前 50 篇 → 合并去重作者
 //           → 批量 authors 富化（h/orcid/机构/counts_by_year）→ 按"命中主题论文数"排序。
@@ -11,16 +11,18 @@ const CROSSREF_BASE = 'https://api.crossref.org';
 
 // ---- 内部工具 ----
 
-function buildHeaders(apiKey) {
-  const h = { Accept: 'application/json' };
-  if (apiKey) h.Authorization = `Bearer ${apiKey}`;
-  return h;
-}
-
-// OpenAlex 请求：apiKey 仅用于 OpenAlex，绝不传给 Crossref。
-// 429（限流）：不重试，直接抛错——匿名额度耗尽时反复请求只会加剧限流。
-async function oaGetJson(url, apiKey, signal) {
-  const endpoint = new URL(url); if(apiKey) endpoint.searchParams.set("api_key",apiKey); const res = await fetch(endpoint, { headers: buildHeaders(), redirect:"error", signal:AbortSignal.any([signal,AbortSignal.timeout(12500)].filter(Boolean)) });
+export let personal=false
+async function oaGetJson(url, unused, signal) {
+  const endpoint=new URL(url)
+  let res
+  if(globalThis.location && (location.hostname==='127.0.0.1'||location.hash==='#personal')){
+   try{
+    res=await fetch('http://127.0.0.1:18762/oa',{method:'POST',headers:{'Content-Type':'application/json','X-Scholar-Desk':'1'},body:JSON.stringify({path:endpoint.pathname+endpoint.search}),signal:AbortSignal.any([signal,AbortSignal.timeout(16500)].filter(Boolean))})
+    personal=res.ok
+    if(!res.ok)res=null
+   }catch{personal=false}
+  }
+  if(!res)res=await fetch(endpoint,{signal:AbortSignal.any([signal,AbortSignal.timeout(12000)].filter(Boolean))})
   if (!res.ok) {
     const body = await res.text().catch(() => '');
     // 错误消息中不包含 apiKey。
@@ -301,7 +303,7 @@ function crossrefItemsToAuthors(items) {
  */
 export async function searchScholars(query, options = {}) {
   const opts = options || {};
-  const apiKey = opts.apiKey || null;
+  const apiKey = null;
   const limit = Math.max(1, Math.min(opts.limit ?? 10, 200));
   const topicWorks = Math.max(1, Math.min(opts.topicWorks ?? 50, 200));
   const papersPerAuthor = Math.max(0, Math.min(opts.papersPerAuthor ?? 10, 200));
@@ -541,4 +543,3 @@ export async function searchScholars(query, options = {}) {
 
   return { items: items.slice(0, limit), errors };
 }
-

@@ -1,19 +1,17 @@
-﻿<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https://api.openalex.org https://api.crossref.org https://www.ebi.ac.uk https://api.elsevier.com https://api.github.com https://raw.githubusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'"><title>Scholar Desk · 学术检索</title><link rel="stylesheet" href="style.css">
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https://pub.orcid.org https://api.openalex.org https://api.crossref.org https://www.ebi.ac.uk http://127.0.0.1:18762 https://api.github.com https://raw.githubusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'"><title>Scholar Desk · 学术检索</title><link rel="stylesheet" href="style.css">
 <header><div class="wrap"><b><svg width="30" height="30" viewBox="0 0 32 32"><path d="M3 6L15 11V27L3 22ZM29 6L17 11V27L29 22Z" fill="#147760"/><circle cx="16" cy="5" r="4" fill="#e69d49"/></svg>Scholar Desk</b><button id="settings">⚙　接口设置</button></div></header>
 <main class="wrap">
 <nav><button>审稿人</button><button>客编 / 编委</button><button>学术会议</button></nav>
 <section><div class="eyebrow" id="label"></div><h1 id="headline"></h1><form id="search"><input id="q" aria-label="检索词" maxlength="300"><button class="primary" id="go">检索</button></form>
 <div id="examples"></div><small id="privacy"></small></section>
-<div id="message" role="status"></div>
+<p id="connection" class="meta"></p><div id="message"  role="status"></div>
 <div id="workspace" hidden><div class="bar"><strong id="count"></strong><input id="filter" placeholder="在结果中筛选" aria-label="筛选"><select id="scope" aria-label="范围"></select><select id="sort" aria-label="排序"></select></div>
-<div class="bar actions"><label><input type="checkbox" id="all"> 全选筛选结果</label><span id="picked"></span><button id="check">批量核验 H</button><button id="import">导入核验表</button><button id="export">导出 CSV ↓</button></div>
+<div class="bar actions"><label><input type="checkbox" id="all"> 全选筛选结果</label><span id="picked"></span><button id="check">批量查 H</button><button id="import">导入核验表</button><button id="export">导出 CSV ↓</button></div>
 <div id="results"></div><div class="bar" id="pages"></div></div>
-<footer>Scholar Desk　/　来源与证据随结果展示。候选名单仅用于初筛，请核对现职、身份及利益冲突。</footer></main>
+<footer>历史 H 来自 <a target="_blank" rel="noopener" href="https://doi.org/10.17632/btchxktzyw.9">Ioannidis 等 · Scopus 数据快照</a>（<a href="https://github.com/khubaibahmed/top2percent-scientists" target="_blank" rel="noopener">2025 年末子集</a>、<a href="https://github.com/thiyangt/Top2PercentScientists" target="_blank" rel="noopener">2024 年末</a>，CC BY-NC 3.0）。仅作同名同机构线索，不参与资格判定。候选名单仅用于初筛，请核对现职、身份及利益冲突。</footer></main>
 <dialog id="config"><form method="dialog"><button class="close">关闭 ×</button></form><h2>接口设置</h2><p>密钥只保留在当前页面内存，刷新即清除。</p>
 <label>Agent AI API Key<input type="password" id="agent" autocomplete="off" placeholder="等待 IT 开通接口"></label><small>SuSy 尚未接通。此密钥不会发送，当前无需填写。</small>
-<label>Elsevier API Key<input type="password" autocomplete="off" id="elsevier" placeholder="用于 Scopus 作者核验"></label><small>仅点击批量核验时发往 Elsevier，需有对应数据权限。</small>
-<label>OpenAlex API Key<input type="password" autocomplete="off" id="oa" placeholder="可选，使用个人查询额度"></label><small>仅在检索学者时传给 OpenAlex。</small><p><button id="clear">清空所有密钥</button></p></dialog>
+<p><button id="clear">清空密钥</button></p><small><a href="#personal">个人检索</a> · <a href="#public">公开检索</a></small></dialog>
 <dialog id="detail"></dialog>
-<dialog id="upload"><form method="dialog"><button class="close">关闭 ×</button></form><h2>导入 Scopus 核验表</h2><p>按导出表中的 id 匹配，保留三列表头 id,scopusId,h。请先确认作者身份。文件只在本页处理。</p><input id="file" type="file" accept=".csv,.tsv,.txt"><p id="feedback"></p></dialog>
-<script type="module" src="app.js"></script></html>
-
+<dialog id="upload"><form method="dialog"><button class="close">关闭 ×</button></form><h2>导入 Scopus 核验表</h2><p>支持 CSV / TSV。使用 id、scopusId、h 三列，或用 Author ID、h-index 和 ORCID 匹配。已关联 Scopus ID 的记录可省略 ORCID。文件只在本页处理。</p><input id="file" type="file" accept=".csv,.tsv,.txt"><p id="feedback"></p></dialog>
+<script type="module" src="app.js?v=4"></script></html>
