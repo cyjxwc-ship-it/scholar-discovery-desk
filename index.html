@@ -6,12 +6,19 @@
 <div id="examples"></div><small id="privacy"></small></section>
 <p id="connection" class="meta"></p><div id="message"  role="status"></div>
 <div id="workspace" hidden><div class="bar"><strong id="count"></strong><input id="filter" placeholder="在结果中筛选" aria-label="筛选"><select id="scope" aria-label="范围"></select><select id="sort" aria-label="排序"></select></div>
-<div class="bar actions"><label><input type="checkbox" id="all"> 全选筛选结果</label><span id="picked"></span><button id="check">批量查 H</button><button id="import">导入核验表</button><button id="export">导出 CSV ↓</button></div>
+<div class="bar actions"><label><input type="checkbox" id="all"> 全选筛选结果</label><span id="picked"></span><button id="check">批量刷新 H</button><button id="profiles">核对 Scopus 原文</button><button id="import">导入核验表</button><button id="export">导出 CSV ↓</button></div>
 <div id="results"></div><div class="bar" id="pages"></div></div>
 <footer>历史 H 来自 <a target="_blank" rel="noopener" href="https://doi.org/10.17632/btchxktzyw.9">Ioannidis 等 · Scopus 数据快照</a>（<a href="https://github.com/khubaibahmed/top2percent-scientists" target="_blank" rel="noopener">2025 年末子集</a>、<a href="https://github.com/thiyangt/Top2PercentScientists" target="_blank" rel="noopener">2024 年末</a>，CC BY-NC 3.0）。仅作同名同机构线索，不参与资格判定。候选名单仅用于初筛，请核对现职、身份及利益冲突。</footer></main>
 <dialog id="config"><form method="dialog"><button class="close">关闭 ×</button></form><h2>接口设置</h2><p>密钥只保留在当前页面内存，刷新即清除。</p>
 <label>Agent AI API Key<input type="password" id="agent" autocomplete="off" placeholder="等待 IT 开通接口"></label><small>SuSy 尚未接通。此密钥不会发送，当前无需填写。</small>
 <p><button id="clear">清空密钥</button></p><small><a href="#personal">个人检索</a> · <a href="#public">公开检索</a></small></dialog>
 <dialog id="detail"></dialog>
-<dialog id="upload"><form method="dialog"><button class="close">关闭 ×</button></form><h2>导入 Scopus 核验表</h2><p>支持 CSV / TSV。使用 id、scopusId、h 三列，或用 Author ID、h-index 和 ORCID 匹配。已关联 Scopus ID 的记录可省略 ORCID。文件只在本页处理。</p><input id="file" type="file" accept=".csv,.tsv,.txt"><p id="feedback"></p></dialog>
-<script type="module" src="app.js?v=4"></script></html>
+<dialog id="pasteDialog" aria-labelledby="pasteHeading">
+<form method="dialog"><button class="close">关闭 ×</button></form>
+<h2 id="pasteHeading">核对 Scopus 作者页</h2>
+<p>从刚查看的作者页复制 Scopus Author ID 和 H-index，保留原始换行。未关联作者 ID 时请一并复制 ORCID。多位作者之间用单独一行 --- 分隔。</p>
+<textarea rows="7" cols="44" id="profileText" aria-label="Scopus 作者页原文" style="width:100%;box-sizing:border-box" placeholder="Scopus Author ID: …&#10;H-index: …"></textarea>
+<p class="meta">仅在当前页面解析。记录的是核对时间，无法确定 Scopus 数据的更新时间。</p>
+<p id="preview" role="status"></p><button id="parse">预览匹配</button> <button id="applyH" class="primary" disabled>确认写入</button>
+</dialog><dialog id="upload"><form method="dialog"><button class="close">关闭 ×</button></form><h2>导入 Scopus 核验表</h2><p>支持 CSV / TSV。使用 id、scopusId、h 三列，或用 Author ID、h-index 和 ORCID 匹配。已关联 Scopus ID 的记录可省略 ORCID。文件只在本页处理。</p><input id="file" type="file" accept=".csv,.tsv,.txt"><p id="feedback"></p></dialog>
+<script type="module" src="app.js?v=5"></script></html>

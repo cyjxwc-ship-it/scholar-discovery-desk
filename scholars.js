@@ -124,6 +124,7 @@ function enrichedAuthorToItem(author, hitCount, papers) {
     type: pickInstitutionType(author), // 机构类型
     h: hasH ? hVal : null,
     hSource: hasH ? 'openalex' : null,
+    oaUpdated: author?.updated_date?.slice(0,10)||'',
     source: 'openalex',
     url: author?.id || null,
     papers: papers || []
@@ -155,7 +156,7 @@ async function enrichAuthors(authorIds, apiKey, signal) {
     // 正确 OR 语法：openalex:<first>|<second>|<third>
     const filter = `openalex:${slice.join('|')}`;
     const url = `${OPENALEX_BASE}/authors?filter=${filter}` +
-      `&select=id,display_name,orcid,works_count,cited_by_count,summary_stats,affiliations,last_known_institutions,counts_by_year` +
+      `&select=id,display_name,orcid,works_count,cited_by_count,summary_stats,affiliations,last_known_institutions,counts_by_year,updated_date` +
       `&per_page=${Math.min(slice.length, 200)}`;
     const data = await oaGetJson(url, apiKey, signal);
     for (const a of (data?.results || [])) {
@@ -417,6 +418,7 @@ export async function searchScholars(query, options = {}) {
               type: a ? pickInstitutionType(a) : null,
               h: hasH ? hVal : null,
               hSource: hasH ? 'openalex' : null,
+              oaUpdated: a?.updated_date?.slice(0,10)||'',
               source: 'openalex-related',
               url: r.id,
               papers: r.papers.slice(0, papersPerAuthor)
@@ -542,4 +544,47 @@ export async function searchScholars(query, options = {}) {
   }
 
   return { items: items.slice(0, limit), errors };
+}
+
+/** Refresh author statistics using exact author IDs, or a unique ORCID match. */
+export async function refreshMetrics(rows, signal, progress=()=>{}){
+ const oid=v=>String(v||'').split('/').pop().toUpperCase()
+ const aid=v=>String(v||'').match(/^(?:https?:\/\/openalex\.org\/)?(A\d+)$/i)?.[1].toUpperCase()
+ const groups={openalex:new Map(),orcid:new Map()}
+ for(const x of rows){
+  const a=aid(x.id),o=oid(x.orcid)
+  if(!a&&!/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(o))continue
+  const map=a?groups.openalex:groups.orcid,k=a||o
+  map.set(k,[...(map.get(k)||[]),x])
+ }
+ let hits=0,checked=0,failed=0
+ for(const [type,map] of Object.entries(groups)){
+  const keys=[...map.keys()]
+  for(let i=0;i<keys.length;i+=40){
+   if(signal.aborted)return {hits,checked,failed}
+   const chunk=keys.slice(i,i+40)
+   const url=new URL(OPENALEX_BASE+'/authors')
+   url.searchParams.set('filter',type+':'+chunk.join('|'))
+   url.searchParams.set('select','id,orcid,summary_stats,updated_date,counts_by_year')
+   url.searchParams.set('per_page','100')
+   try{
+    const data=await oaGetJson(url,null,signal)
+    if(!Array.isArray(data.results)||data.meta?.count>data.results.length)throw Error('Incomplete')
+    for(const k of chunk){
+     const candidates=data.results.filter(a=>(type==='openalex'?aid(a.id):oid(a.orcid))===k)
+     if(candidates.length!==1||map.get(k).length!==1)continue
+     const a=candidates[0],x=map.get(k)[0],h=a.summary_stats?.h_index
+     if(x.orcid&&a.orcid&&oid(x.orcid)!==oid(a.orcid))continue
+     if(!Number.isSafeInteger(h)||h<0)continue
+     x.h=h;x.hSource='openalex';x.oaId=a.id;x.oaChecked=new Date().toISOString()
+     x.oaUpdated=a.updated_date?.slice(0,10)||''
+     x.recentWorks=recentWorksTotal(a.counts_by_year)??x.recentWorks
+     if(!x.orcid&&a.orcid)x.orcid=a.orcid
+     hits++
+    }
+   }catch(e){if(signal.aborted)break;failed+=chunk.length;if([401,403,429].includes(e.status))return {hits,checked,failed}}
+   checked+=chunk.length;progress(hits,checked)
+  }
+ }
+ return {hits,checked,failed}
 }

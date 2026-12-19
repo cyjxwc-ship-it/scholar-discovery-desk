@@ -17,34 +17,40 @@ function switchMode(i){
  $('examples').replaceChildren(...examples.map(x=>{const b=document.createElement('button');b.textContent=x;b.onclick=()=>{$('q').value=x==='全部会议'?'':x;$('search').requestSubmit()};return b}))
  $('privacy').textContent=isEvent()?'实时查询公开会议日历和 Crossref。论文集用于追溯往届会议，日期以官网为准。':'检索词将发往 OpenAlex、Europe PMC，必要时使用 Crossref。请勿输入未公开稿件全文或个人信息。'
  $('q').value=state.q;$('filter').value=state.filter
- options('scope',isEvent()?['全部日期','尚未结束','仍可投稿','日期待定','只看会议日历','只看论文集']:['全部候选','待核验 H','H 符合门槛','排除明显不符','仅已核 H','有历史 H','有 OpenAlex H'])
+ options('scope',isEvent()?['全部日期','尚未结束','仍可投稿','日期待定','只看会议日历','只看论文集']:['全部候选','待核 Scopus','H 符合门槛','排除明显不符','有 Scopus 记录','有历史 H','有 OpenAlex H','按 OpenAlex 初筛','本次原文核对','无可用 H'])
  options('sort',isEvent()?['开会日期','截稿日期','名称']:['检索相关度','相关论文数','最近发文','姓名'])
  $('scope').selectedIndex=state.scope;$('sort').selectedIndex=state.sort
- $('check').hidden=$('import').hidden=isEvent();render()
+ $('profiles').hidden=$('check').hidden=$('import').hidden=isEvent();render()
+}
+function metric(x){
+ if(x.v&&Number.isInteger(x.v.h))return {value:x.v.h,source:'Scopus'}
+ if(Number.isInteger(x.h)&&x.h>=0)return {value:x.h,source:'OpenAlex'}
+ return {value:null,source:''}
 }
 function verdict(x){
- const z=zone(x.country),h=x.v?.h
+ const z=zone(x.country),{value:h,source}=metric(x)
+ const via=source==='OpenAlex'?'OpenAlex 初筛 · ':'Scopus · '
  if(mode===0){
  if(x.type==='company'||(x.country&&!z)||(x.recentWorks!=null&&x.recentWorks<7))return '初筛不符'
  if(!z)return '分区待核'
  if(h==null)return 'H 待核 ≥ '+(z===1?4:9)
- return h>=(z===1?4:9)?'H 达标':'H 不符'
+ return via+(h>=(z===1?4:9)?'H 达标':'H 不符')
  }
  if(!x.papers.some(p=>p.year>=year-1))return '近作待核'
  if(x.country&&z!==1&&!['MY','TR','BR','ZA','CL','MX','CO','RS','TH'].includes(x.country))return '初筛不符'
  if(h==null)return 'GE / EB 待核'
- return h>=20?'EB · H 达标':h>=10&&h<=18?'GE · H 达标':'H 不符'
+ return via+(h>=20?'EB · H 达标':h>=10&&h<=18?'GE · H 达标':'H 不符')
 }
 function row(x){
  const p=x.papers?.[0]
  return '<article><input aria-label="选择 '+esc(x.name)+'" type="checkbox" data-pick="'+x.idx+'" '+(state.selected.has(x)?'checked':'')+'><div><b>'+esc(x.name||x.acronym)+'</b> '+(isEvent()?tag(x.acronym||x.category||'会议')+'<div>'+esc(x.location||'地点待定')+' · '+esc(x.start||'日期待定')+esc(x.end&&x.end!==x.start?' – '+x.end:'')+'</div>'+(x.source.startsWith('Crossref')?'':tag('截稿 '+(x.deadline||'待核')))+'　'+esc(x.source)+'　'+link(x.url,x.source.startsWith('Crossref')?'论文集 DOI':'会议官网'):
- tag(verdict(x))+'<div>'+esc(x.affiliation||'机构待核')+' · '+esc(x.country||'地区待核')+'</div>'+tag(x.v?'Scopus H '+x.v.h+' · '+x.v.method:x.ref?'Scopus 历史 H '+x.ref.h+' · '+x.ref.year+' 年末，待核':'Scopus H 待核')+tag('OpenAlex H '+(x.h??'—'))+tag('近五年 '+(x.recentWorks??'—')+' 篇')+'<div class="meta">'+esc(p?.year||'')+'　'+link(p?.url||(p?.doi?'https://doi.org/'+p.doi:''),p?.title||'论文待核')+'</div>'+(x.sid?link('https://www.scopus.com/authid/detail.uri?authorId='+x.sid,'Scopus '+x.sid):'')+' '+esc(x.reason||''))+'</div><button data-view="'+x.idx+'">查看详情</button></article>'
+ tag(verdict(x))+'<div>'+esc(x.affiliation||'机构待核')+' · '+esc(x.country||'地区待核')+'</div>'+tag(x.v?'Scopus H '+x.v.h+' · '+x.v.method:x.ref?'Scopus 历史 H '+x.ref.h+' · '+x.ref.year+' 年末，待核':'Scopus H 待核')+tag('OpenAlex H '+(x.h??'—')+(x.oaUpdated?' · 档案更新 '+x.oaUpdated:''))+tag('近五年 '+(x.recentWorks??'—')+' 篇')+'<div class="meta">'+esc(p?.year||'')+'　'+link(p?.url||(p?.doi?'https://doi.org/'+p.doi:''),p?.title||'论文待核')+'</div>'+(x.sid?link('https://www.scopus.com/authid/detail.uri?authorId='+x.sid,'Scopus '+x.sid):'')+' '+esc(x.reason||''))+'</div><button data-view="'+x.idx+'">查看详情</button></article>'
 }
 function render(){
- $('check').disabled=(!state.abort&&!!state.checking)||state.busy;$('check').textContent=state.abort?'停止核对':'批量查 H';$('message').textContent=state.msg;$('connection').textContent=isEvent()?'':state.connection||'';$('go').disabled=state.busy||!!state.abort;$('go').textContent=state.busy?'检索中…':'检索'
+ $('check').disabled=(!state.abort&&!!state.checking)||state.busy;$('check').textContent=state.abort?'停止核对':'批量刷新 H';$('message').textContent=state.msg;$('connection').textContent=isEvent()?'':(state.connection||'')+(state.items.length?' 已有 H '+state.items.filter(x=>metric(x).value!=null).length+' / '+state.items.length+'。':'');$('go').disabled=state.busy||!!state.abort;$('go').textContent=state.busy?'检索中…':'检索'
  $('workspace').hidden=!state.items.length
  const f=$('filter').value.trim().toLowerCase(),s=$('scope').selectedIndex,t=$('sort').selectedIndex
- visible=state.items.filter(x=>(!f||JSON.stringify(x).toLowerCase().includes(f))&&(isEvent()?[true,(x.end||x.start)>=today(),x.deadline>=today(),!x.start,!x.source.startsWith('Crossref'),x.source.startsWith('Crossref')][s]:[true,!x.v,verdict(x).includes('达标'),!verdict(x).includes('不符'),!!x.v,!!x.ref,x.h!=null][s]))
+ visible=state.items.filter(x=>(!f||JSON.stringify(x).toLowerCase().includes(f))&&(isEvent()?[true,(x.end||x.start)>=today(),x.deadline>=today(),!x.start,!x.source.startsWith('Crossref'),x.source.startsWith('Crossref')][s]:[true,!x.v,verdict(x).includes('达标'),!verdict(x).includes('不符'),!!x.v,!!x.ref,x.h!=null,!x.v&&x.h!=null,!!x.v?.pasted,!x.v&&x.h==null][s]))
  const latest=x=>Math.max(0,...x.papers.map(p=>p.year||0))
  if(isEvent()){const k=['start','deadline','name'][t];visible.sort((a,b)=>{const group=x=>t===2?0:x.source.startsWith('Crossref')?3:!x[k]?2:x[k]<today()?1:0;return group(a)-group(b)||(group(a)===3?-1:1)*String(a[k]||'').localeCompare(String(b[k]||''))})}
  else if(t)visible.sort((a,b)=>t===1?b.papers.length-a.papers.length:t===2?latest(b)-latest(a):a.name.localeCompare(b.name))
@@ -63,14 +69,16 @@ $('search').onsubmit=async e=>{
  st.busy=true;st.msg='正在读取公开数据源…';render()
  try{
  const {items,errors=[],personal}=await (events?meetings(q):discover(q))
- if(!events)st.connection=(personal?'OpenAlex 个人通道':'公开检索')+' · 历史 H 只作参考，未匹配不等于 0。点击批量查 H 会通过 ORCID 补充 Scopus 作者链接。'
- st.items=items.map((x,idx)=>({...x,idx,papers:x.papers||[]}));st.selected.clear()
+ if(!events)for(const x of items)if(Number.isInteger(x.h))x.oaChecked=new Date().toISOString()
+ if(!events)st.connection=(personal?'OpenAlex 个人通道':'公开检索')+' · 初筛优先采用 Scopus 核验记录，缺失时采用 OpenAlex H。批量刷新查询 OpenAlex 和 ORCID，历史 H 不参与筛选。'
+ st.checking=false;st.items=items.map((x,idx)=>({...x,idx,papers:x.papers||[]}));st.selected.clear()
  st.msg=(items.length?'更新于 '+new Date().toLocaleString()+'　·　'+[...new Set(items.map(x=>x.source))].join(' / '):errors.length?'未能取得结果，请重试或更换检索词。':'没有匹配结果，请尝试更宽泛的关键词。')+(errors.length?'　部分查询未完成。'+[...new Set(errors.map(x=>String(x?.message||x).replace(/OpenAlex.*429.*/,'OpenAlex 匿名额度受限').split(/https?:/)[0].slice(0,85)))].slice(0,2).join(' / '):'')
  if(!events&&st.items.length){
   const before=st.msg,itemsNow=st.items
   st.checking=true
-  import('./verify.js?v=4').then(m=>m.batch(itemsNow)).then(summary=>{if(st.items===itemsNow&&st.msg===before)st.msg=before+'\n'+summary}).catch(()=>{if(st.items===itemsNow)st.msg+='　历史快照暂不可用。'}).finally(()=>{if(st.items===itemsNow)st.checking=false;if(st===state)render()})
+  import('./verify.js?v=5').then(m=>m.batch(itemsNow)).then(summary=>{if(st.items===itemsNow&&st.msg===before)st.msg=before+'\n'+summary}).catch(()=>{if(st.items===itemsNow)st.msg+='　历史快照暂不可用。'}).finally(()=>{if(st.items===itemsNow)st.checking=false;if(st===state)render()})
  }
+
  st.filter='';st.scope=st.sort=st.page=0
  if(st===state){page=0;$('filter').value='';$('scope').selectedIndex=$('sort').selectedIndex=0}
  }catch{st.msg='检索未完成，可能是网络、访问限制或数据源超时。'+(st.items.length?'保留上次结果。':'')}
@@ -92,8 +100,8 @@ $('all').onchange=()=>{visible.forEach(x=>state.selected[$('all').checked?'add':
 for(const id of ['filter','scope','sort'])$(id).oninput=()=>{page=0;render()}
 const chosen=()=>state.selected.size?[...state.selected]:visible
 $('export').onclick=()=>{
- const records=chosen().map(x=>isEvent()?[x.name,x.acronym,x.start,x.end,x.deadline,x.location,x.url,x.source,x.category]:[x.id,x.v?.id||x.sid,x.v?.h,x.v?.method,x.ref?.h,x.ref?.year,x.name,x.affiliation,x.country,x.orcid,x.email,x.h,x.recentWorks,x.source,x.url,verdict(x),x.papers.map(p=>p.title).join(' | '),x.papers.map(p=>p.doi||p.url).join(' | '),x.reason])
- const header=isEvent()?'name,acronym,start,end,deadline,location,url,source,category':'id,scopusId,h,verification,Scopus_H_historical_unconfirmed,as_of_year,name,affiliation,country,orcid,email_lead_unverified,OpenAlex H,recentWorks,source,url,screening,papers,links,note'
+ const records=chosen().map(x=>isEvent()?[x.name,x.acronym,x.start,x.end,x.deadline,x.location,x.url,x.source,x.category]:[x.id,x.v?.id||x.sid,x.v?.h,x.v?.method,x.v?.checked||'',metric(x).source,metric(x).value,x.oaUpdated,x.oaChecked,x.ref?.h,x.ref?.year,x.name,x.affiliation,x.country,x.orcid,x.email,x.h,x.recentWorks,x.source,x.url,verdict(x),x.papers.map(p=>p.title).join(' | '),x.papers.map(p=>p.doi||p.url).join(' | '),x.reason])
+ const header=isEvent()?'name,acronym,start,end,deadline,location,url,source,category':'id,scopusId,h,verification,Scopus_checked_at,screening_source,screening_h,OpenAlex_updated,OpenAlex_retrieved,Scopus_H_historical_unconfirmed,as_of_year,name,affiliation,country,orcid,email_lead_unverified,OpenAlex H,recentWorks,source,url,screening,papers,links,note'
  const csv=records.map(r=>r.map(x=>'"'+String(x??'').replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+header+'\r\n'+csv],{type:'text/csv'}));a.download=modes[mode][0]+'-'+today()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
@@ -101,10 +109,10 @@ $('import').onclick=()=>{$('feedback').textContent='';$('file').value='';$('uplo
 $('file').onchange=async()=>{
  const f=$('file').files[0];if(!f)return
  try{
- const {parseVerification}=await import('./verify.js?v=4')
+ const {parseVerification}=await import('./verify.js?v=5')
  const rows=parseVerification(await f.text(),state.items),lookup=new Map(state.items.map(x=>[String(x.id),x]))
  if(!rows.length||rows.some(r=>!lookup.has(r.id)||!r.id||!/^\d+$/.test(r.scopusId))||new Set(rows.map(x=>x.scopusId)).size!==rows.length)throw Error('存在未匹配或重复的作者 ID。')
- for(const r of rows){const x=lookup.get(r.id);x.v={id:r.scopusId,h:r.h,method:'手工导入'};x.reason=''}
+ for(const r of rows){const x=lookup.get(r.id);x.v={id:r.scopusId,h:r.h,method:'手工导入',checked:new Date().toISOString()};x.reason=''}
  state.msg='已导入 '+rows.length+' 条手工核验记录。';$('upload').close();render()
  }catch(e){$('feedback').textContent=e.message}
 }
@@ -112,15 +120,17 @@ async function checkRows(st,rows){
  if(!rows.length)return
  st.checking=true
  const old=st.items;st.abort=new AbortController()
- st.msg='正在批量匹配 Scopus 历史数据…'
+ st.msg='正在刷新 OpenAlex H 并匹配作者身份…'
  if(st===state)render()
  try{
- const {batch,resolveIds}=await import('./verify.js?v=4')
- const summary=await batch(rows)
+ const {batch,resolveIds}=await import('./verify.js?v=5')
+ const {refreshMetrics}=await import('./scholars.js?v=5')
+ const info=await refreshMetrics(rows,st.abort.signal,(hits,n)=>{st.msg='OpenAlex 更新 '+hits+' 条，已查询 '+n+' 条。';if(st===state)render()})
+ const summary='OpenAlex 本次更新 '+info.hits+' / '+rows.length+' 条。'+(info.failed?'部分请求未完成，保留原值。':'')+' '+await batch(rows).catch(()=> '历史数据源暂不可用。')
  if(st.items!==old)return
  const status=await resolveIds(rows,(n,total,k)=>{st.msg=summary+'\nORCID 匹配 '+n+' / '+total+' · 新增 '+k+' 个作者主页';if(st===state)render()},st.abort.signal)
- if(st.items===old)st.msg=summary+'\n'+status
- }catch{if(st.items===old)st.msg='公开快照暂不可用，已有数据保留。请稍后重试。'}
+ if(st.items===old)st.msg=summary+'\n'+status+' Scopus 当前值需在作者页核对。'
+ }catch{if(st.items===old)st.msg='未完成全部刷新，保留已有结果。'}
  finally{st.abort=null;st.checking=false;if(st===state)render()}
 }
 $('check').onclick=()=>state.abort?state.abort.abort():checkRows(state,chosen())
@@ -138,7 +148,7 @@ async function meetings(q){
 }
 async function discover(q){
  const doi=q.match(/^(?:https?:\/\/(?:dx\.)?doi\.org\/)?(10\.\d{4,9}\/\S+)$/i)?.[1]
- const [a,b]=await Promise.allSettled([import('./scholars.js?v=3').then(m=>m.searchScholars(q,{doi,limit:120,relatedLimit:35,signal:AbortSignal.timeout(33000)})),doi?[]:import('./europe.js').then(m=>m.europe(q))])
+ const [a,b]=await Promise.allSettled([import('./scholars.js?v=5').then(m=>m.searchScholars(q,{doi,limit:120,relatedLimit:35,signal:AbortSignal.timeout(33000)})),doi?[]:import('./europe.js').then(m=>m.europe(q))])
  const errors=a.value?.errors||['论文索引未响应']
  if(b.status==='rejected')errors.push('Europe PMC 未响应')
  const map=new Map()
@@ -154,9 +164,32 @@ async function discover(q){
  }
  }
  const score=x=>Math.min(x.papers.length,5)*3+Number(!!x.orcid)+Number(!!x.affiliation)+Number(!!x.country)+Number(!!x.email)+Number(x.papers.some(p=>p.year>=year-1))
- return {personal:(await import('./scholars.js?v=3')).personal,items:[...map.values()].sort((a,b)=>score(b)-score(a)),errors}
+ return {personal:(await import('./scholars.js?v=5')).personal,items:[...map.values()].sort((a,b)=>score(b)-score(a)),errors}
 }
 
+let preview=[],target
+function resetPreview(){preview=[];$('preview').textContent='';$('applyH').disabled=true}
+$('profiles').onclick=()=>{target=state.items;resetPreview();$('pasteDialog').showModal()}
+$('profileText').oninput=resetPreview
+$('pasteDialog').onclose=()=>{$('profileText').value='';resetPreview();target=null}
+$('parse').onclick=async()=>{
+ resetPreview()
+ const text=$('profileText').value
+ try{
+  const {parseProfileText}=await import('./verify.js?v=5')
+  if(!target||text!==$('profileText').value)return
+  preview=parseProfileText(text,target)
+  $('preview').replaceChildren(...preview.map(r=>{const line=document.createElement('div');line.textContent=r.x.name+' · '+r.sid+' · H '+(r.x.v?r.x.v.h+' → ':'')+r.h;return line}))
+  $('applyH').disabled=false
+ }catch(e){$('preview').textContent=e.message}
+}
+$('applyH').onclick=()=>{
+ if(!preview.length||target!==state.items){resetPreview();$('preview').textContent='检索结果已变化，请重新匹配。';return}
+ const now=new Date()
+ for(const {x,sid,h} of preview){x.v={id:sid,h,method:'原文核对 '+now.toLocaleDateString('zh-CN'),checked:now.toISOString(),pasted:true};x.sid=sid;x.reason=''}
+ state.msg='已按作者页原文更新 '+preview.length+' 条。核对时间 '+now.toLocaleString()
+ $('pasteDialog').close();render()
+}
 switchMode(0)
 
 

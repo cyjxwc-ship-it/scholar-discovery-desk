@@ -107,3 +107,27 @@ export function parseVerification(text,items){
  if(!matched.length)throw Error('没有可导入的核验记录。')
  return matched
 }
+
+/** Parse only text deliberately pasted by the operator. No network requests. */
+export function parseProfileText(text,items){
+ const blocks=text.split(/^\s*---+\s*$/m).filter(v=>v.trim())
+ if(!blocks.length)throw Error('请粘贴作者页的指标区域。')
+ const matched=[],seen=new Set()
+ for(const [i,raw] of blocks.entries()){
+  const fail=msg=>{throw Error('第 '+(i+1)+' 段：'+msg)}
+  const t=raw.normalize('NFKC').replace(/\r/g,'')
+  const set=(pattern,fn=m=>m[1])=>[...new Set([...t.matchAll(pattern)].map(fn))]
+  const ids=set(/(?:Scopus\s*(?:Author\s*)?ID\s*[:：]?\s*|scopus\.com\/authid\/detail\.uri\?authorId=|scopus\.com\/pages\/author\/)([1-9]\d{4,15})\b/gi)
+  const orcids=set(/\b(\d{4}-\d{4}-\d{4}-\d{3}[\dX])\b/gi,m=>m[1].toUpperCase())
+  if(ids.length!==1||orcids.length>1)fail('需要唯一的 Scopus Author ID，请移除其他作者的信息。')
+  const values=set(/(?:^|[\n\t])\s*(?:h[\s‐‑–-]*(?:index|指数)\s*[:：]?\s*(\d{1,4})|(\d{1,4})\s*h[\s‐‑–-]*(?:index|指数))\s*(?=$|[\n\t])/gi,m=>Number(m[1]??m[2]))
+  if(values.length!==1)fail('未找到唯一的 H。请保留 H-index 标签和对应数字，去掉其他指标。')
+  const sid=ids[0],oid=orcids[0]
+  const possible=items.filter(x=>(x.v?.id||x.sid)===sid||(oid&&orcid(x)===oid))
+  if(possible.length!==1)fail('找不到唯一候选。请先批量匹配作者链接，或在原文中保留 ORCID。')
+  const x=possible[0]
+  if((x.sid&&x.sid!==sid)||(x.v&&x.v.id!==sid)||(oid&&x.orcid&&orcid(x)!==oid)||seen.has(x)||matched.some(r=>r.sid===sid))fail('作者标识存在冲突或重复。')
+  seen.add(x);matched.push({x,sid,h:values[0]})
+ }
+ return matched
+}
