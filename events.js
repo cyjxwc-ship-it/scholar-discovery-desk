@@ -1,4 +1,4 @@
-// events.js — 学术会议检索（浏览器原生 ES 模块）
+﻿// events.js — 学术会议检索（浏览器原生 ES 模块）
 // 依赖：fetch（浏览器原生）+ vendor/js-yaml.min.js（本地 MIT 库，UMD 全局 jsyaml）。
 // 无其它第三方依赖。
 //
@@ -116,7 +116,7 @@ async function fetchWithTimeout(url, opts, timeoutMs) {
   }
 }
 
-/** 读取文本，超时/网络错误返回 null。 */
+/** 读取文本，超时/网络错误返回 null；成功（含空文本）返回字符串。 */
 async function fetchText(url, timeoutMs) {
   const res = await fetchWithTimeout(url, { headers: { Accept: 'text/plain, */*' } }, timeoutMs);
   if (!res || !res.ok) return null;
@@ -132,6 +132,7 @@ async function fetchJson(url, timeoutMs) {
 
 /** 解析日期字符串为 ISO YYYY-MM-DD；无法解析返回 null。 */
 function toIsoDate(raw) {
+  if(raw instanceof Date && !isNaN(raw))return raw.toISOString().slice(0,10);
   if (raw == null) return null;
   const s = String(raw).trim();
   if (!s) return null;
@@ -224,6 +225,7 @@ function normalizeAcronym(raw) {
 function matchQuery(item, queryRaw) {
   const q = String(queryRaw || '').trim().toLowerCase();
   if (!q) return true;
+  if(String(item.location||'').toLowerCase().includes(q) && q.length>2 && !SUBJECT_MAP[q])return true;
   const acr = (item.acronym || '').toLowerCase();
   const name = (item.name || '').toLowerCase();
   const category = (item.category || '').toLowerCase();
@@ -231,7 +233,7 @@ function matchQuery(item, queryRaw) {
   const subjKeys = SUBJECT_MAP[q] || SUBJECT_MAP[q.replace(/\s+/g, '')];
   if (subjKeys) {
     const tags = Array.isArray(item._tags) ? item._tags.map(t => String(t).toLowerCase()) : [];
-    return subjKeys.some(k => k.toLowerCase() === acr || category.includes(k.toLowerCase()) || tags.includes(k.toLowerCase()) || name.includes(k.toLowerCase()));
+    return subjKeys.some(k => k.toLowerCase() === acr || category===k.toLowerCase() || tags.includes(k.toLowerCase()) || (k.length>3 && name.includes(k.toLowerCase().replaceAll('-', ' '))));
   }
   // 简称精确/前缀
   if (acr === q || acr.startsWith(q)) return true;
@@ -400,7 +402,7 @@ async function fetchHf(options, errors) {
 function adaptHf(conf, sourceUrl) {
   if (!conf || !conf.title) return null;
   const dl = pickDeadline(conf);
-  const acronym = conf.id ? normalizeAcronym(conf.id) : (conf.title ? normalizeAcronym(conf.title) : null);
+  const acronym = normalizeAcronym(conf.title || conf.id);
   // category：rankings 中 CCF 字母或 tags[0]
   let category = '';
   const ccf = parseCcfRank(conf.rankings);
@@ -428,7 +430,7 @@ function adaptHf(conf, sourceUrl) {
 async function fetchPwc(options, errors) {
   const yaml = await getYaml();
   const text = await fetchText(SOURCE_PWC.rawUrl, options.timeoutMs);
-  if (!text) {
+  if (text === null) {
     errors.push({ source: SOURCE_PWC.name, message: '无法获取聚合数据文件' });
     return [];
   }
@@ -473,7 +475,7 @@ function adaptPwc(conf) {
 async function fetchSec(options, errors) {
   const yaml = await getYaml();
   const text = await fetchText(SOURCE_SEC.rawUrl, options.timeoutMs);
-  if (!text) {
+  if (text === null) {
     errors.push({ source: SOURCE_SEC.name, message: '无法获取聚合数据文件' });
     return [];
   }
@@ -497,6 +499,9 @@ function adaptSec(conf) {
   const title = conf.name || conf.title;
   // SEC date 字段常无年份（"May 17-20"）；无法补全年份则置 null，避免错误 ISO。
   const dateRaw = conf.date || '';
+  const period = /^([A-Za-z]+)\s+(\d{1,2})\s*[-–]\s*(?:([A-Za-z]+)\s+)?(\d{1,2})$/.exec(dateRaw.trim());
+  const from = period && conf.year ? toIsoDate(period[1]+' '+period[2]+', '+conf.year) : null;
+  const to = period && conf.year ? toIsoDate((period[3]||period[1])+' '+period[4]+', '+conf.year) : null;
   // tags 含 SEC/PRIV/CONF/ASTAR/TOP4 等；CCF 等级不在 rankings，需从 tags 推断（ASTAR≈CORE A*，TOP4≈顶级安全会议）
   const tags = Array.isArray(conf.tags) ? conf.tags.map(String) : [];
   let category = '';
@@ -515,8 +520,8 @@ function adaptSec(conf) {
   return {
     name: conf.description || title,
     acronym,
-    start: conf.start ? toIsoDate(conf.start) : (dateRaw && /\d{4}/.test(dateRaw) ? toIsoDate(dateRaw) : null),
-    end: conf.end ? toIsoDate(conf.end) : null,
+    start: from || (conf.start ? toIsoDate(conf.start) : (dateRaw && /\d{4}/.test(dateRaw) ? toIsoDate(dateRaw) : null)),
+    end: to || (conf.end ? toIsoDate(conf.end) : null),
     deadline: null, // 由主流程注入（pickDeadline 需 now）
     _deadlineRaw: null,
     _deadlineTz: conf.timezone || null,
@@ -546,10 +551,11 @@ function getBatch(opts) {
   const errors = [];
   _batchErrors = errors;
   const promise = (async () => {
+    const timed = (src,task)=>Promise.race([task,new Promise(resolve=>setTimeout(()=>resolve(null),Math.max(1000,opts.totalTimeoutMs-750)))]).then(data=>{if(!data){errors.push({source:src,message:src+' 超时'});return []}return data});
     const [hf, pwc, sec] = await Promise.all([
-      fetchHf(opts, errors),
-      fetchPwc(opts, errors),
-      fetchSec(opts, errors),
+      timed('Hf',fetchHf(opts, errors)),
+      timed('Pwc',fetchPwc(opts, errors)),
+      timed('Sec',fetchSec(opts, errors)),
     ]);
     const map = new Map();
     const addAll = (arr) => {
@@ -648,7 +654,7 @@ export async function searchConferences(query, options = {}) {
       const cutoff = new Date(now.getTime() - 180 * 24 * 3600 * 1000).toISOString().slice(0, 10);
       filtered = filtered.filter(it => {
         if (it.end && it.end >= today) return true;
-        if (!it.end && it.start && it.start >= cutoff) return true;
+        if (!it.end && it.start && it.start >= today) return true;
         if (it.deadline && it.deadline >= today) return true;
         return false;
       });
@@ -704,3 +710,4 @@ export const __internals = {
   dedupeKey, adaptHf, adaptPwc, adaptSec, minimalYamlLoad,
   SOURCE_HF, SOURCE_PWC, SOURCE_SEC, SUBJECT_MAP,
 };
+
